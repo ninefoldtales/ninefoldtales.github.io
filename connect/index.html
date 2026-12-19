@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Account connected | Ninefold Poster</title>
+<link rel="icon" href="../favicon.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="brand">
+    <img src="../logo.jpg" alt="Ninefold Tales logo">
+    <div><h1>Ninefold Poster</h1><p>Connecting an account</p></div>
+  </header>
+  <nav class="legal-links"><a href="../">Home</a><a href="../privacy.html">Privacy Policy</a><a href="../terms.html">Terms of Service</a></nav>
+
+  <div id="ok" class="card" hidden>
+    <p class="ok" id="title">Almost done.</p>
+    <p>Copy this one-time code and paste it into the <b>code</b> box of the
+      <b id="wf">poster</b> setup run within 5 minutes. It works once and then expires.</p>
+    <div class="code" id="code"></div>
+    <button id="copy">Copy code</button>
+    <p class="note" id="copied"></p>
+    <p class="note">This page does not save or send the code anywhere. Close it when you are done.</p>
+  </div>
+
+  <div id="err" class="card" hidden>
+    <p class="warn">The account was not connected.</p>
+    <p id="why"></p>
+    <p>Start the connection again from the setup run's link.</p>
+  </div>
+</div>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var code = q.get("code"), state = q.get("state") || "", error = q.get("error") || q.get("error_description");
+  var tiktok = /^tiktok/.test(state);
+  if (code) {
+    document.getElementById("ok").hidden = false;
+    document.getElementById("code").textContent = code;
+    document.getElementById("wf").textContent = tiktok ? "TikTok poster" : "YouTube poster";
+    document.getElementById("title").textContent = (tiktok ? "TikTok" : "YouTube") + " sign-in done. One step left.";
+    document.getElementById("copy").onclick = function () {
+      var done = function () { document.getElementById("copied").textContent = "Copied."; };
+      if (navigator.clipboard) navigator.clipboard.writeText(code).then(done, done); else done();
+    };
+  } else {
+    document.getElementById("err").hidden = false;
+    document.getElementById("why").textContent = error ? "The platform said: " + error : "No sign-in code arrived.";
+  }
+  // Keep the code out of the browser history once shown.
+  if (history.replaceState) history.replaceState(null, "", location.pathname);
+})();
+</script>
+</body>
+</html>

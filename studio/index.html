@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Post planner | Ninefold Poster</title>
+<link rel="icon" href="../favicon.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="brand">
+    <img src="../logo.jpg" alt="Ninefold Tales logo">
+    <div><h1>Post planner</h1><p>Review and approve scheduled TikTok posts</p></div>
+  </header>
+  <nav class="legal-links"><a href="../">Home</a><a href="../privacy.html">Privacy Policy</a><a href="../terms.html">Terms of Service</a></nav>
+
+  <div id="empty" class="card" hidden>
+    <p>No posts to review. Open this page from a post plan link.</p>
+  </div>
+  <div id="posts"></div>
+  <div id="actions" class="card" hidden>
+    <p id="status" class="note">Choose who can view each video to continue.</p>
+    <button id="approve" disabled>Approve and schedule</button>
+    <button id="copyjson" class="secondary" disabled>Copy approval</button>
+    <p id="result" class="note"></p>
+  </div>
+</div>
+
+<template id="tpl">
+  <div class="card post">
+    <div class="creator"><img alt=""><div><div>Posting to <b class="nick"></b></div><div class="note handle"></div></div></div>
+    <p class="note when"></p>
+    <video controls playsinline preload="metadata"></video>
+    <p class="warn durwarn" hidden></p>
+
+    <label>Caption</label>
+    <textarea class="caption" maxlength="2200"></textarea>
+    <p class="note"><span class="count"></span> / 2,200</p>
+
+    <label>Who can view this video</label>
+    <select class="privacy"><option value="" selected disabled>Choose</option></select>
+    <p class="note privnote" hidden></p>
+
+    <label>Allow users to</label>
+    <div class="toggle"><input type="checkbox" class="comment"><span>Comment</span></div>
+    <div class="toggle"><input type="checkbox" class="duet"><span>Duet</span></div>
+    <div class="toggle"><input type="checkbox" class="stitch"><span>Stitch</span></div>
+
+    <label>Content labels</label>
+    <div class="toggle"><input type="checkbox" class="aigc"><span>AI-generated content</span></div>
+    <div class="toggle"><input type="checkbox" class="disclose"><span>Disclose video content (promotes a brand, product or service)</span></div>
+    <div class="discbox" hidden>
+      <div class="toggle"><input type="checkbox" class="yourbrand"><span>Your brand: you are promoting yourself or your own business</span></div>
+      <div class="toggle"><input type="checkbox" class="branded"><span>Branded content: you are promoting another brand or a third party</span></div>
+      <p class="note disclabel"></p>
+    </div>
+
+    <p class="note consent"></p>
+  </div>
+</template>
+
+<script>
+(function () {
+  var LABELS = {PUBLIC_TO_EVERYONE: "Everyone", MUTUAL_FOLLOW_FRIENDS: "Friends", FOLLOWER_OF_CREATOR: "Followers", SELF_ONLY: "Only me"};
+  var MUSIC = '<a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener">Music Usage Confirmation</a>';
+  var BRANDED = '<a href="https://www.tiktok.com/legal/page/global/bc-policy/en" target="_blank" rel="noopener">Branded Content Policy</a>';
+
+  function decode(h) {
+    try {
+      h = h.replace(/^#/, "").replace(/-/g, "+").replace(/_/g, "/");
+      while (h.length % 4) h += "=";
+      var bin = atob(h), bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return JSON.parse(new TextDecoder().decode(bytes));
+    } catch (e) { return null; }
+  }
+  var plan = decode(location.hash || "");
+  if (!plan || !plan.posts || !plan.posts.length) { document.getElementById("empty").hidden = false; return; }
+
+  var host = document.getElementById("posts"), tpl = document.getElementById("tpl"), rows = [];
+  plan.posts.forEach(function (p) {
+    var n = tpl.content.firstElementChild.cloneNode(true), a = p.account || {};
+    var $ = function (s) { return n.querySelector(s); };
+    $(".creator img").src = a.avatar || "../favicon.png";
+    $(".nick").textContent = a.nickname || a.username || "TikTok account";
+    $(".handle").textContent = a.username ? "@" + a.username : "";
+    $(".when").textContent = p.at ? "Scheduled for " + new Date(p.at).toLocaleString() : "";
+    $("video").src = p.video_url || "";
+    if (a.max_video_post_duration_sec && p.duration && p.duration > a.max_video_post_duration_sec) {
+      $(".durwarn").hidden = false;
+      $(".durwarn").textContent = "This video is longer than this account can post (" + a.max_video_post_duration_sec + " s).";
+    }
+    $(".caption").value = p.caption || "";
+    var count = function () { $(".count").textContent = $(".caption").value.length.toLocaleString(); };
+    $(".caption").oninput = count; count();
+    (a.privacy_level_options || ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"]).forEach(function (o) {
+      var opt = document.createElement("option"); opt.value = o; opt.textContent = LABELS[o] || o; $(".privacy").appendChild(opt);
+    });
+    [["comment", a.comment_disabled], ["duet", a.duet_disabled], ["stitch", a.stitch_disabled]].forEach(function (t) {
+      if (t[1]) { $("." + t[0]).disabled = true; $("." + t[0]).parentNode.title = "Turned off in this account's TikTok settings"; }
+    });
+    $(".aigc").checked = !!p.is_aigc;
+
+    function refresh() {
+      var disc = $(".disclose").checked, yb = $(".yourbrand").checked, bc = $(".branded").checked;
+      $(".discbox").hidden = !disc;
+      var self = $(".privacy").querySelector('option[value="SELF_ONLY"]');
+      if (self) self.disabled = disc && bc;
+      if (disc && bc && $(".privacy").value === "SELF_ONLY") $(".privacy").value = "";
+      $(".privnote").hidden = !(disc && bc);
+      $(".privnote").textContent = "Branded content can't be private.";
+      $(".disclabel").textContent = !disc ? "" : bc ? 'Your video will be labeled "Paid partnership".' : yb ? 'Your video will be labeled "Promotional content".' : "Choose at least one option to disclose.";
+      $(".consent").innerHTML = "By posting, you agree to TikTok's " + MUSIC + (disc && bc ? " and " + BRANDED : "") + ".";
+      update();
+    }
+    ["privacy", "disclose", "yourbrand", "branded"].forEach(function (c) { $("." + c).onchange = refresh; });
+    host.appendChild(n);
+    rows.push({p: p, n: n, $: $, refresh: refresh});
+    refresh();
+  });
+  document.getElementById("actions").hidden = false;
+
+  function valid(r) {
+    var $ = r.$;
+    if (!$(".privacy").value) return false;
+    if ($(".disclose").checked && !$(".yourbrand").checked && !$(".branded").checked) return false;
+    if (!$(".durwarn").hidden) return false;
+    return true;
+  }
+  function update() {
+    var ok = rows.length && rows.every(valid);
+    document.getElementById("approve").disabled = !ok;
+    document.getElementById("copyjson").disabled = !ok;
+    document.getElementById("status").textContent = ok ? "Ready. Approving schedules every post above." : "Choose who can view each video (and finish any disclosure) to continue.";
+  }
+  function approval() {
+    return {approved_at: new Date().toISOString(), posts: rows.map(function (r) {
+      var $ = r.$, out = {
+        id: r.p.id, open_id: (r.p.account || {}).open_id || "", privacy_level: $(".privacy").value,
+        disable_comment: !$(".comment").checked, disable_duet: !$(".duet").checked, disable_stitch: !$(".stitch").checked,
+        is_aigc: $(".aigc").checked,
+        brand_organic_toggle: $(".disclose").checked && $(".yourbrand").checked,
+        brand_content_toggle: $(".disclose").checked && $(".branded").checked
+      };
+      if ($(".caption").value !== (r.p.caption || "")) out.caption = $(".caption").value;
+      return out;
+    })};
+  }
+  document.getElementById("copyjson").onclick = function () {
+    var t = JSON.stringify(approval(), null, 1), done = function () { document.getElementById("result").textContent = "Approval copied."; };
+    if (navigator.clipboard) navigator.clipboard.writeText(t).then(done, done); else done();
+  };
+  document.getElementById("approve").onclick = function () {
+    var a = approval(), name = "poster/tiktok/approved/" + (plan.batch || ("batch-" + Date.now())) + ".json";
+    if (!plan.repo) { document.getElementById("copyjson").onclick(); return; }
+    var url = "https://github.com/" + plan.repo + "/new/main?filename=" + encodeURIComponent(name) +
+              "&value=" + encodeURIComponent(JSON.stringify(a, null, 1));
+    document.getElementById("result").innerHTML = "A save page opens next. Tap <b>Commit changes</b> to confirm. " +
+      "After a post goes out, it can take a few minutes to appear on the profile.";
+    window.open(url, "_blank", "noopener");
+  };
+})();
+</script>
+</body>
+</html>
